@@ -685,13 +685,15 @@ function abrirEdicao(id,semana,data){
     </div>
     <div id="ed-msg"></div>
   </div>`;
-  document.getElementById('hist-list').insertAdjacentHTML('afterbegin',html);
+  fecharEdicao(); editRodadaId=id;
+  document.body.insertAdjacentHTML('beforeend','<div id="edit-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;overflow:auto;padding:16px;"><div style="max-width:900px;margin:0 auto;">'+html+'</div></div>');
   rGames('ed-prazo','ep',npDados);
   rGames('ed-fora','ef',fpDados);
-  document.getElementById('edit-card').scrollIntoView({behavior:'smooth'});
+  
 }
 
 function fecharEdicao(){
+  const ov=document.getElementById('edit-overlay');if(ov)ov.remove();
   const el=document.getElementById('edit-card');if(el)el.remove();
   editRodadaId=null;
 }
@@ -715,6 +717,7 @@ async function salvarEdicao(){
     await carregarDados();
     setTimeout(fecharEdicao,800);
     rHistorico();
+    if(typeof rSemestres==='function')rSemestres();
   }catch(e){msg.className='err';msg.textContent='❌ Erro: '+e.message;}
 }
 
