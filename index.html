@@ -452,6 +452,7 @@ function rTorneios(){
 // ── PERFIL ────────────────────────────────────────────────────────────────
 // ── PERFIL COM SELETOR DE SEMESTRE ───────────────────────────────────────
 function abrirPerfil(nome, filtro){
+  if(!filtro||filtro==='ativo')window._anoPerfil=null;
   _perfilNomeAtivo = nome;
   _perfilFiltroAtivo = filtro || 'ativo';
 
@@ -483,7 +484,7 @@ function abrirPerfil(nome, filtro){
       .forEach(s=>btns.push({id:s.id, label:s.nome}));
     // Botão ano completo (se tiver mais de 1 semestre)
     if(btns.length > 1){
-      btns.push({id:'ano', label:'📊 Ano completo '+anoAtual});
+      btns.push({id:'ano', label:'📊 Ano completo '+anoRef()});
     }
     filtroEl.innerHTML = btns.map(b=>`
       <button class="sem-filtro-btn ${_perfilFiltroAtivo===b.id?'active':''}"
@@ -514,11 +515,13 @@ function abrirPerfil(nome, filtro){
   abrirModal();
 }
 
+function anoRef(){return window._anoPerfil||(window._semAtivo?window._semAtivo.ano:new Date().getFullYear());}
+
 function getFiltroNome(filtro){
   if(filtro==='ativo') return (window._semAtivo?.nome)||'Semestre atual';
   if(filtro==='ano'){
     const semAtivo=window._semAtivo;
-    return 'Ano completo '+(semAtivo?semAtivo.ano:new Date().getFullYear());
+    return 'Ano completo '+anoRef();
   }
   const sem=(window._semestres||[]).find(s=>s.id===filtro);
   return sem?sem.nome:'—';
@@ -531,7 +534,7 @@ function getTotalSemFiltro(filtro){
   }
   if(filtro==='ano'){
     const semAtivo=window._semAtivo;
-    const ano=semAtivo?semAtivo.ano:new Date().getFullYear();
+    const ano=anoRef();
     const semIds=(window._semestres||[]).filter(s=>s.ano===ano).map(s=>s.id);
     return rodadas.filter(r=>semIds.includes(r.semestre_id)).length;
   }
@@ -546,7 +549,7 @@ function buildHistPerfil(nome, filtro){
     rodFiltradas = sa ? rodadas.filter(r=>r.semestre_id===sa.id) : rodadas;
   } else if(filtro==='ano'){
     const semAtivo=window._semAtivo;
-    const ano=semAtivo?semAtivo.ano:new Date().getFullYear();
+    const ano=anoRef();
     const semIds=(window._semestres||[]).filter(s=>s.ano===ano).map(s=>s.id);
     rodFiltradas=rodadas.filter(r=>semIds.includes(r.semestre_id));
   } else {
@@ -766,6 +769,65 @@ function getRankSemestre(semId){
     .sort((a,b)=>b.pts-a.pts||b.med-a.med);
 }
 
+function getRankAno(ano){
+  const sems=(window._semestres||[]).filter(s=>s.ano===ano);
+  const t={};
+  atletas.forEach(a=>{t[a.nome]={...a,sem:0,tm:0,mg:0,bc:0,pts:0,tp:0};});
+  let total=0;
+  sems.forEach(sem=>{
+    const r=calcStatsSemestre(sem.id);
+    total+=r.totalSem;
+    Object.entries(r.stats).forEach(([nm,x])=>{
+      if(!t[nm])return;
+      t[nm].sem+=x.sem;t[nm].tm+=x.tm;t[nm].bc+=x.bc;t[nm].pts+=x.pts;t[nm].tp+=x.tp;
+      if(x.mg>t[nm].mg)t[nm].mg=x.mg;
+    });
+  });
+  const rank=Object.values(t).map(j=>({...j,med:j.sem>0?j.tm/j.sem:0}))
+    .sort((a,b)=>b.pts-a.pts||b.med-a.med);
+  return {rank,total,sems};
+}
+
+function htmlAnoCard(ano){
+  const {rank,total,sems}=getRankAno(ano);
+  const lista=rank.filter(j=>j.pts>0||j.sem>0);
+  const emoji=['🥇','🥈','🥉'];
+  const cls=['podio-1','podio-2','podio-3'];
+  const podio=lista.filter(j=>j.pts>0).slice(0,3).map((j,i)=>{
+    const c=ac(j.nome);
+    const av=j.foto_url?`<img src="${j.foto_url}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;margin:4px auto;display:block;">`
+      :`<div style="width:40px;height:40px;border-radius:50%;background:${c}20;color:${c};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;margin:4px auto;">${ini(j.nome)}</div>`;
+    return`<div class="${cls[i]} podio-card"><div class="podio-pos">${emoji[i]}</div>${av}<div class="podio-nome">${j.nome}</div><div class="podio-pts">${j.pts} pts</div></div>`;
+  }).join('');
+  const linhas=lista.map((j,i)=>{
+    const c=ac(j.nome);
+    const av=j.foto_url?`<img src="${j.foto_url}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;">`
+      :`<div class="av-ini" style="background:${c}20;color:${c};width:28px;height:28px;">${ini(j.nome)}</div>`;
+    const pi=i<3?emoji[i]:`<span style="color:#bbb;font-weight:700;font-size:12px;">${i+1}</span>`;
+    const fem=j.feminino?'<span class="fem-badge">♀</span>':'';
+    const atr=j.sem<total;
+    return`<div class="atleta-row-camp" onclick="window._anoPerfil=${ano};abrirPerfil('${j.nome}','ano')">
+      <div style="width:28px;text-align:center;font-size:14px;">${pi}</div>${av}
+      <div style="flex:1;font-size:13px;font-weight:${i<3?700:400};">${j.nome}${fem}</div>
+      <div style="font-size:11px;color:${atr?'#c0392b':'#219a52'};">${j.sem}/${total}</div>
+      <div style="font-size:13px;font-weight:600;color:#555;margin:0 8px;">${j.med.toFixed(1)}</div>
+      <div style="font-size:15px;font-weight:700;min-width:48px;text-align:right;">${j.pts}</div>
+    </div>`;
+  }).join('');
+  const id='ano-'+ano;
+  return`<div class="sem-card" style="border:2px solid #f0c040;">
+    <div class="sem-header" onclick="toggleSem('${id}')">
+      <div><strong style="font-size:16px;">🏆 Ranking do Ano ${ano}</strong>
+        <div style="font-size:11px;color:#999;margin-top:3px;">${sems.map(s=>s.nome).join(' + ')} &nbsp;·&nbsp; ${total} semanas</div></div>
+      <span id="arrow-${id}" style="font-size:18px;color:#bbb;">▼</span>
+    </div>
+    <div class="sem-body" id="body-${id}">
+      ${podio?`<div class="podio" style="margin-top:0;">${podio}</div>`:''}
+      <div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Classificação Geral do Ano (soma dos semestres)</div>
+      ${linhas||'<div class="empty">Sem dados.</div>'}
+    </div></div>`;
+}
+
 function rCampeonatos(){
   const el=document.getElementById('camp-list');
   const sems=window._semestres||[];
@@ -783,6 +845,7 @@ function rCampeonatos(){
       <div style="font-size:16px;font-weight:700;color:#555;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
         🗓️ ${ano}
       </div>
+      ${htmlAnoCard(Number(ano))}
       ${lista.map(sem=>htmlSemestreCard(sem)).join('')}
     </div>`).join('');
 }
